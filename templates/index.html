@@ -6,20 +6,26 @@
   <title>Учебные заведения Ижевска</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
   <div class="app">
+    <!-- Sidebar -->
     <aside class="sidebar">
       <header class="sidebar-header">
-        <h1>Учебные заведения Ижевска</h1>
-        <p class="subtitle">Вузы и колледжи на карте</p>
+        <h1 class="title">Учебные заведения Ижевска</h1>
+        <p class="subtitle">Карта вузов и колледжей</p>
       </header>
 
       <div class="search-box">
-        <input type="search" id="search" placeholder="Поиск по названию или специальности…" autocomplete="off" />
+        <input
+          type="search"
+          id="search"
+          placeholder="Поиск по названию или специальности…"
+          autocomplete="off"
+        />
       </div>
 
       <div class="filters">
@@ -28,15 +34,23 @@
         <button class="filter-btn" data-type="college">Колледжи</button>
       </div>
 
-      <ul class="list" id="list"></ul>
+      <ul class="list" id="institution-list">
+        <!-- filled by JS -->
+      </ul>
+
+      <footer class="sidebar-footer">
+        <span id="count">0 учреждений</span>
+      </footer>
     </aside>
 
-    <main class="map-wrap">
+    <!-- Map -->
+    <main class="map-container">
       <div id="map"></div>
     </main>
   </div>
 
   <script>
+    // Data injected from server
     window.INSTITUTIONS = {{ institutions | tojson }};
   </script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

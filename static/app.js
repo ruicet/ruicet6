@@ -2,124 +2,159 @@
   "use strict";
 
   const institutions = window.INSTITUTIONS || [];
-  const listEl = document.getElementById("list");
-  const searchEl = document.getElementById("search");
-  const filterBtns = document.querySelectorAll(".filter-btn");
-
-  let currentType = "all";
+  let currentFilter = "all";
   let currentQuery = "";
   let markers = {};
   let activeId = null;
 
-  // Map center ≈ Izhevsk
+  // ---------- Map ----------
   const map = L.map("map", {
+    center: [56.8528, 53.2070],
+    zoom: 12,
     zoomControl: true,
-  }).setView([56.852755, 53.207017], 12);
+  });
 
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
   }).addTo(map);
 
-  function makePopup(inst) {
-    const specs = (inst.specialties || []).slice(0, 8).map(s => `• ${s}`).join("<br>");
-    const more = (inst.specialties || []).length > 8
-      ? `<br><em>и ещё ${(inst.specialties || []).length - 8}…</em>`
+  // Custom blue circle marker
+  function createIcon() {
+    return L.divIcon({
+      className: "custom-marker",
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+    });
+  }
+
+  function buildPopup(inst) {
+    const specs = (inst.specialties || [])
+      .map((s) => `<li>${escapeHtml(s)}</li>`)
+      .join("");
+
+    const website = inst.website
+      ? `<a class="link" href="${escapeHtml(inst.website)}" target="_blank" rel="noopener">Сайт учреждения →</a>`
       : "";
-    const link = inst.website
-      ? `<a class="popup-link" href="${inst.website}" target="_blank" rel="noopener">Сайт учреждения →</a>`
-      : "";
+
     return `
-      <div class="popup-title">${inst.name}</div>
-      <div class="popup-address">${inst.address || ""}</div>
-      <div class="popup-specs"><strong>Специальности:</strong>${specs}${more}</div>
-      ${link}
+      <div class="popup">
+        <h3>${escapeHtml(inst.name)}</h3>
+        <div class="address">${escapeHtml(inst.address || "")}</div>
+        <div class="section-title">Специальности</div>
+        <ul>${specs || "<li>—</li>"}</ul>
+        ${website}
+      </div>
     `;
   }
 
-  function addMarkers(data) {
-    // clear old
-    Object.values(markers).forEach(m => map.removeLayer(m));
-    markers = {};
+  function escapeHtml(str) {
+    if (!str) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
 
-    data.forEach(inst => {
-      if (inst.lat == null || inst.lon == null) return;
-      const marker = L.marker([inst.lat, inst.lon])
-        .addTo(map)
-        .bindPopup(makePopup(inst), { maxWidth: 300 });
-      markers[inst.id] = marker;
+  // Add all markers
+  institutions.forEach((inst) => {
+    if (typeof inst.lat !== "number" || typeof inst.lon !== "number") return;
+
+    const marker = L.marker([inst.lat, inst.lon], { icon: createIcon() })
+      .addTo(map)
+      .bindPopup(buildPopup(inst), { maxWidth: 340 });
+
+    marker.on("click", () => {
+      setActive(inst.id);
+    });
+
+    markers[inst.id] = marker;
+  });
+
+  // ---------- List rendering ----------
+  const listEl = document.getElementById("institution-list");
+  const countEl = document.getElementById("count");
+  const searchEl = document.getElementById("search");
+
+  function getFiltered() {
+    return institutions.filter((inst) => {
+      if (currentFilter !== "all" && inst.type !== currentFilter) return false;
+      if (!currentQuery) return true;
+      const q = currentQuery.toLowerCase();
+      const nameMatch = (inst.name || "").toLowerCase().includes(q);
+      const specMatch = (inst.specialties || []).some((s) =>
+        s.toLowerCase().includes(q)
+      );
+      return nameMatch || specMatch;
     });
   }
 
-  function typeLabel(t) {
-    return t === "university" ? "Вуз" : "Колледж";
-  }
-
-  function renderList(data) {
+  function renderList() {
+    const items = getFiltered();
     listEl.innerHTML = "";
-    if (!data.length) {
-      listEl.innerHTML = `<li class="list-item"><div class="name">Ничего не найдено</div></li>`;
-      return;
-    }
-    data.forEach(inst => {
+
+    items.forEach((inst) => {
       const li = document.createElement("li");
-      li.className = "list-item" + (activeId === inst.id ? " active" : "");
+      li.className = "list-item" + (inst.id === activeId ? " active" : "");
       li.dataset.id = inst.id;
+
+      const typeLabel = inst.type === "university" ? "Вуз" : "Колледж";
+
       li.innerHTML = `
-        <div class="name">${inst.name}</div>
-        <div class="meta">${inst.address || ""}</div>
-        <span class="type-badge">${typeLabel(inst.type)}</span>
+        <div class="name">${escapeHtml(inst.name)}</div>
+        <div class="meta">${escapeHtml(inst.address || "")}</div>
+        <span class="type-badge">${typeLabel}</span>
       `;
+
       li.addEventListener("click", () => {
-        activeId = inst.id;
-        renderList(getFiltered());
+        setActive(inst.id);
         const m = markers[inst.id];
         if (m) {
-          map.setView(m.getLatLng(), 15);
+          map.setView(m.getLatLng(), 15, { animate: true });
           m.openPopup();
         }
       });
+
       listEl.appendChild(li);
     });
+
+    countEl.textContent =
+      items.length === 1
+        ? "1 учреждение"
+        : items.length < 5
+        ? `${items.length} учреждения`
+        : `${items.length} учреждений`;
   }
 
-  function getFiltered() {
-    let result = institutions;
-    if (currentType !== "all") {
-      result = result.filter(i => i.type === currentType);
-    }
-    if (currentQuery) {
-      const q = currentQuery.toLowerCase();
-      result = result.filter(i => {
-        const nameMatch = (i.name || "").toLowerCase().includes(q);
-        const specMatch = (i.specialties || []).some(s => s.toLowerCase().includes(q));
-        return nameMatch || specMatch;
-      });
-    }
-    return result;
+  function setActive(id) {
+    activeId = id;
+    document.querySelectorAll(".list-item").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.id) === id);
+    });
   }
 
-  function refresh() {
-    const data = getFiltered();
-    addMarkers(data);
-    renderList(data);
-  }
-
-  // Events
-  searchEl.addEventListener("input", () => {
-    currentQuery = searchEl.value.trim();
-    refresh();
-  });
-
-  filterBtns.forEach(btn => {
+  // ---------- Filters & search ----------
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      filterBtns.forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".filter-btn").forEach((b) =>
+        b.classList.remove("active")
+      );
       btn.classList.add("active");
-      currentType = btn.dataset.type;
-      refresh();
+      currentFilter = btn.dataset.type;
+      renderList();
     });
   });
 
-  // Init
-  refresh();
+  let searchTimeout;
+  searchEl.addEventListener("input", () => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+      currentQuery = searchEl.value.trim();
+      renderList();
+    }, 180);
+  });
+
+  // Initial render
+  renderList();
 })();
